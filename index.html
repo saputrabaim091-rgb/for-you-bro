@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For You</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050811}
+  canvas{display:block;width:100%;height:100%;position:absolute;inset:0}
+  #intro{
+    position:absolute;inset:0;z-index:2;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 55%,#1b1233 0%,#0a0d1f 55%,#03040a 100%);
+    transition:opacity .9s ease;
+  }
+  #intro.hide{opacity:0;pointer-events:none}
+  #intro span{
+    font-family:Georgia,'Times New Roman',serif;
+    font-size:clamp(34px,10vw,64px);
+    letter-spacing:3px;color:#ffe9f6;text-align:center;padding:0 20px;
+    text-shadow:0 0 22px rgba(255,138,203,.75),0 0 60px rgba(180,110,255,.45);
+    animation:pulse 2.2s ease-in-out infinite;
+    user-select:none;-webkit-user-select:none;
+  }
+  @keyframes pulse{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.04)}}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="intro"><span>for you bro</span></div>
+<script>
+(function(){
+  "use strict";
+  var canvas=document.getElementById('scene');
+  var ctx=canvas.getContext('2d');
+  var intro=document.getElementById('intro');
+  var w=0,h=0,bgGrad=null,glowGrad=null;
+  var started=false,startTime=0;
+
+  function resize(){
+    var dpr=Math.min(window.devicePixelRatio||1,1.5);
+    w=window.innerWidth;h=window.innerHeight;
+    canvas.width=Math.round(w*dpr);
+    canvas.height=Math.round(h*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    bgGrad=ctx.createRadialGradient(w/2,h*.56,0,w/2,h*.56,Math.max(w,h)*.78);
+    bgGrad.addColorStop(0,'#1a1130');
+    bgGrad.addColorStop(.55,'#090b1c');
+    bgGrad.addColorStop(1,'#02040a');
+    glowGrad=null; // dibuat ulang sesuai ukuran bunga
+  }
+  window.addEventListener('resize',resize);
+  resize();
+
+  // Bintang: sedikit saja biar ringan di HP
+  var stars=[];
+  for(var i=0;i<55;i++){
+    stars.push({x:Math.random(),y:Math.random()*.85,r:Math.random()*1.2+.3,p:Math.random()*6.28});
+  }
+
+  // Kelopak: 3 lapis, total 25 kelopak
+  // angle = arah kipas (radian dari vertikal), len = panjang relatif
+  var layers=[
+    {count:9, spread:1.25, len:1.00, wid:.40, col:'rgba(150,80,190,0.55)', edge:'rgba(220,170,255,0.35)'},
+    {count:9, spread:1.02, len:0.84, wid:.42, col:'rgba(225,105,175,0.65)', edge:'rgba(255,205,235,0.40)'},
+    {count:7, spread:0.72, len:0.66, wid:.44, col:'rgba(255,170,215,0.78)', edge:'rgba(255,240,250,0.50)'}
+  ];
+  var petals=[];
+  layers.forEach(function(L,li){
+    for(var i=0;i<L.count;i++){
+      var t=L.count===1?0:(i/(L.count-1))*2-1; // -1..1
+      petals.push({
+        layer:li,
+        dir:t,                                   // posisi kiri-kanan
+        len:L.len*(1-Math.abs(t)*.22),           // kelopak tengah lebih panjang
+        phase:Math.random()*6.28
+      });
+    }
+  });
+
+  function easeOutCubic(x){return 1-Math.pow(1-x,3);}
+
+  function drawPetal(cx,cy,angle,len,wid,fill,edge){
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(0,0);
+    ctx.bezierCurveTo(-wid,-len*.32,-wid*.85,-len*.82,0,-len);
+    ctx.bezierCurveTo(wid*.85,-len*.82,wid,-len*.32,0,0);
+    ctx.fillStyle=fill;
+    ctx.fill();
+    ctx.strokeStyle=edge;
+    ctx.lineWidth=1;
+    ctx.stroke();
+    // garis tengah kelopak
+    ctx.beginPath();
+    ctx.moveTo(0,-len*.06);
+    ctx.quadraticCurveTo(0,-len*.5,0,-len*.88);
+    ctx.strokeStyle='rgba(255,235,250,0.28)';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function frame(now){
+    requestAnimationFrame(frame);
+    var elapsed=started?(now-startTime)/1000:0;
+    // mekar bertahap selama ~6 detik setelah ketuk
+    var open=started?easeOutCubic(Math.min(1,Math.max(0,elapsed/6))):0;
+
+    ctx.fillStyle=bgGrad;
+    ctx.fillRect(0,0,w,h);
+
+    // bintang berkelip pelan
+    for(var i=0;i<stars.length;i++){
+      var s=stars[i];
+      var tw=.35+.45*Math.sin(elapsed*1.4+s.p);
+      ctx.fillStyle='rgba(220,200,255,'+tw.toFixed(3)+')';
+      ctx.beginPath();
+      ctx.arc(s.x*w,s.y*h,s.r,0,6.283);
+      ctx.fill();
+    }
+
+    if(!started)return;
+
+    var cx=w/2, cy=h*.60;
+    var scale=Math.min(w,h)*.34;
+    var sway=Math.sin(elapsed*.7)*.02; // goyangan lembut
+
+    // riak air di bawah bunga
+    var waterY=cy+scale*.16;
+    ctx.lineWidth=1;
+    for(var r=0;r<6;r++){
+      var rw=scale*(.35+r*.16)*(0.55+0.45*open);
+      ctx.strokeStyle='rgba(180,150,255,'+(0.16-r*0.018).toFixed(3)+')';
+      ctx.beginPath();
+      ctx.ellipse(cx,waterY+r*9,rw,3+Math.sin(elapsed*1.2+r)*1.4,0,0,6.283);
+      ctx.stroke();
+    }
+
+    // kelopak dari lapis belakang ke depan
+    for(var p=0;p<petals.length;p++){
+      var pt=petals[p];
+      var L=layers[pt.layer];
+      // saat kuncup: kelopak tegak & pendek; saat mekar: membuka ke samping & memanjang
+      var angle=pt.dir*L.spread*open + sway*(1+pt.layer*.4)
+              + Math.sin(elapsed*1.1+pt.phase)*.012*open;
+      var len=scale*pt.len*(0.42+0.58*open);
+      var wid=len*L.wid*(0.55+0.45*open);
+      var yOff=(2-pt.layer)*scale*.035;
+      drawPetal(cx,cy+yOff,angle,len,wid,L.col,L.edge);
+    }
+
+    // cahaya tengah bunga
+    if(open>0.05){
+      var gr=scale*.30*open;
+      if(!glowGrad){
+        glowGrad=ctx.createRadialGradient(cx,cy-scale*.16,2,cx,cy-scale*.16,scale*.30);
+        glowGrad.addColorStop(0,'rgba(255,247,201,0.95)');
+        glowGrad.addColorStop(.35,'rgba(255,199,238,0.55)');
+        glowGrad.addColorStop(1,'rgba(255,150,230,0)');
+      }
+      ctx.save();
+      ctx.globalAlpha=open;
+      ctx.fillStyle=glowGrad;
+      ctx.beginPath();
+      ctx.arc(cx,cy-scale*.16,gr,0,6.283);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // partikel cahaya melayang: hanya 14, ringan
+    for(var k=0;k<14;k++){
+      var px=cx+Math.sin(elapsed*.45+k*2.3)*scale*(.55+(k%4)*.14);
+      var py=cy-scale*.25+Math.cos(elapsed*.6+k*1.7)*scale*.55-((elapsed*10+k*17)%46);
+      var a=(.25+.4*Math.sin(elapsed+k))*open;
+      if(a<=0)continue;
+      ctx.fillStyle='rgba(255,195,240,'+a.toFixed(3)+')';
+      ctx.beginPath();
+      ctx.arc(px,py,1.1+(k%3)*.5,0,6.283);
+      ctx.fill();
+    }
+  }
+  requestAnimationFrame(frame);
+
+  function begin(){
+    if(started)return;
+    started=true;
+    startTime=performance.now();
+    intro.classList.add('hide');
+    setTimeout(function(){intro.style.display='none';},1000);
+  }
+  intro.addEventListener('click',begin);
+  intro.addEventListener('touchstart',function(e){e.preventDefault();begin();},{passive:false});
+})();
+</script>
+</body>
+</html>
